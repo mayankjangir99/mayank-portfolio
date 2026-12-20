@@ -46,7 +46,7 @@ export default function ScrollTrack({
         trigger: el,
         start: 'top top',
         end: 'bottom bottom',
-        scrub: reducedMotion ? false : 1,
+        scrub: reducedMotion ? false : 1.45,
         snap: snapConfig,
         onUpdate: (self) => {
           const t = self.progress;

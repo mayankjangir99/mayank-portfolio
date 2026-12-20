@@ -163,10 +163,10 @@ export default function App() {
 
       let delta = 0;
       const vh = window.innerHeight;
-      if (e.key === 'ArrowDown') delta = vh * 0.25;
-      else if (e.key === 'ArrowUp') delta = -vh * 0.25;
-      else if (e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey)) delta = vh * 0.78;
-      else if (e.key === 'PageUp' || (e.key === ' ' && e.shiftKey)) delta = -vh * 0.78;
+      if (e.key === 'ArrowDown') delta = vh * 0.14;
+      else if (e.key === 'ArrowUp') delta = -vh * 0.14;
+      else if (e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey)) delta = vh * 0.42;
+      else if (e.key === 'PageUp' || (e.key === ' ' && e.shiftKey)) delta = -vh * 0.42;
 
       if (delta === 0) return;
       e.preventDefault();
@@ -180,7 +180,7 @@ export default function App() {
       );
 
       if (lenisRef.current && !reducedMotion) {
-        lenisRef.current.scrollTo(nextY, { duration: 0.65 });
+        lenisRef.current.scrollTo(nextY, { duration: 0.95 });
       } else {
         window.scrollTo({ top: nextY, behavior: 'auto' });
       }

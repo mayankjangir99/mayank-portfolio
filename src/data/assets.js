@@ -209,7 +209,7 @@ export const vegetation = {
 };
 
 export const scroll = {
-  trackVh: 900,
+  trackVh: 1450,
   snapToChapters: false,
 };
 

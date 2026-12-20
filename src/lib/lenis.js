@@ -7,13 +7,13 @@ import { gsap, ScrollTrigger } from './gsap.js';
 
 export function createLenis(options = {}) {
   const lenis = new Lenis({
-    duration: 1.15,
+    duration: 1.75,
     easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
     orientation: 'vertical',
     gestureOrientation: 'vertical',
     smoothWheel: true,
-    wheelMultiplier: 1,
-    touchMultiplier: 1.8,
+    wheelMultiplier: 0.48,
+    touchMultiplier: 0.95,
     ...options,
   });
 
