@@ -374,53 +374,101 @@ function SummitFlagProp({ position, rotation, scale }) {
 }
 
 /**
- * Small flock of ambient bird silhouettes circling lazily over the sunlit valley.
+ * Flock of high-detail Blender-modeled Alpine Golden Eagles soaring and flapping
+ * lazily over the sunlit valley and mountain ridges.
  */
 function ValleyBirds() {
+  const birdScene = useOptionalGLB('bird');
   const groupRefs = useRef([]);
   const leftWings = useRef([]);
   const rightWings = useRef([]);
+
   const specs = useMemo(() => {
     const rnd = createRandom(3318);
     return Array.from({ length: 7 }, (_, i) => ({
-      radius: 18 + rnd() * 22,
-      height: 24 + rnd() * 14,
-      speed: 0.16 + rnd() * 0.12,
+      radius: 17 + rnd() * 20,
+      height: 23 + rnd() * 14,
+      speed: 0.14 + rnd() * 0.10,
       offset: (i / 7) * Math.PI * 2,
-      flapSpeed: 4.5 + rnd() * 2.2,
+      flapSpeed: 3.1 + rnd() * 1.4,
+      glidePhase: rnd() * Math.PI * 2,
+      scale: 1.35 + rnd() * 0.5,
+      centerX: i < 5 ? -35 : -10,
+      centerZ: i < 5 ? -35 : 42,
+      bobAmp: 1.1 + rnd() * 0.8,
+      bankAngle: 0.24 + rnd() * 0.14,
     }));
   }, []);
+
+  const clones = useMemo(() => {
+    if (!birdScene) return [];
+    return specs.map((spec) => {
+      const root = birdScene.clone(true);
+      root.scale.setScalar(spec.scale);
+      root.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = false;
+          obj.receiveShadow = false;
+          if (obj.material) {
+            obj.material.envMapIntensity = 1.05;
+          }
+        }
+      });
+      return {
+        root,
+        wingL: root.getObjectByName('Bird_Wing_Left') || null,
+        wingR: root.getObjectByName('Bird_Wing_Right') || null,
+      };
+    });
+  }, [birdScene, specs]);
+
+  useEffect(() => {
+    clones.forEach((c, i) => {
+      leftWings.current[i] = c.wingL;
+      rightWings.current[i] = c.wingR;
+    });
+  }, [clones]);
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
     specs.forEach((b, i) => {
       const grp = groupRefs.current[i];
       if (!grp) return;
+
       const angle = t * b.speed + b.offset;
+      const bob = Math.sin(t * 0.62 + i * 1.3) * b.bobAmp;
+      const bobVel = Math.cos(t * 0.62 + i * 1.3) * 0.62 * b.bobAmp;
+
       grp.position.set(
-        -35 + Math.cos(angle) * b.radius,
-        b.height + Math.sin(t * 0.7 + i) * 1.4,
-        -35 + Math.sin(angle) * b.radius
+        b.centerX + Math.cos(angle) * b.radius,
+        b.height + bob,
+        b.centerZ + Math.sin(angle) * b.radius
       );
+      // Tangent heading along circular path (+Z is forward in bird.glb)
       grp.rotation.y = -angle;
-      const flap = Math.sin(t * b.flapSpeed + b.offset) * 0.45;
-      if (leftWings.current[i]) leftWings.current[i].rotation.z = flap;
-      if (rightWings.current[i]) rightWings.current[i].rotation.z = -flap;
+      // Natural banking into the turn + gentle pitch with vertical climb/descent
+      grp.rotation.z = -b.bankAngle + Math.sin(t * 0.45 + b.glidePhase) * 0.06;
+      grp.rotation.x = THREE.MathUtils.clamp(-bobVel * 0.14, -0.18, 0.18);
+
+      // Alternating soaring glide and slow powerful golden-eagle wingbeats
+      const glideCycle = Math.sin(t * 0.48 + b.glidePhase);
+      const flapBlend = THREE.MathUtils.smoothstep(glideCycle, -0.15, 0.55);
+      const soarDihedral = 0.12 + Math.sin(t * 1.1 + b.offset) * 0.035;
+      const flapWave = Math.sin(t * b.flapSpeed + b.offset) * 0.42;
+      const wingAngle = THREE.MathUtils.lerp(soarDihedral, flapWave, flapBlend);
+
+      if (leftWings.current[i]) leftWings.current[i].rotation.z = -wingAngle;
+      if (rightWings.current[i]) rightWings.current[i].rotation.z = wingAngle;
     });
   });
 
+  if (!clones.length) return null;
+
   return (
     <group name="valley-birds">
-      {specs.map((_, i) => (
+      {clones.map((c, i) => (
         <group key={i} ref={(el) => { groupRefs.current[i] = el; }}>
-          <mesh ref={(el) => { leftWings.current[i] = el; }} position={[-0.32, 0, 0]}>
-            <boxGeometry args={[0.64, 0.04, 0.22]} />
-            <meshBasicMaterial color="#18161a" />
-          </mesh>
-          <mesh ref={(el) => { rightWings.current[i] = el; }} position={[0.32, 0, 0]}>
-            <boxGeometry args={[0.64, 0.04, 0.22]} />
-            <meshBasicMaterial color="#18161a" />
-          </mesh>
+          <primitive object={c.root} />
         </group>
       ))}
     </group>
@@ -582,9 +630,7 @@ export default function Props() {
         name="cabin-prop"
       >
         {cabinGlb ? (
-          <Center top>
-            <primitive object={cabinGlb} />
-          </Center>
+          <primitive object={cabinGlb} />
         ) : (
           <ProceduralCabin />
         )}

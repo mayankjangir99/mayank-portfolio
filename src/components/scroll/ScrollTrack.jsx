@@ -86,7 +86,7 @@ export default function ScrollTrack({
 
   return (
     <>
-      <nav className="trail-rail" aria-label="Summit trail markers">
+      <nav className="trail-rail" aria-label="Trail markers">
         <div className="trail-rail-track">
           <div ref={railFillRef} className="trail-rail-fill" />
           {railStops.map((stop, idx) => (

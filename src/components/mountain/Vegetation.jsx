@@ -265,6 +265,12 @@ function loadNormalizedGLBParts(
               ? child.material[0].clone()
               : child.material.clone();
             mat.envMapIntensity = 0.88;
+            if (mat.name && (mat.name.includes('Spruce_Snowy') || mat.name.includes('Spruce_Green'))) {
+              mat.alphaTest = 0.32;
+              mat.transparent = false;
+              mat.side = THREE.DoubleSide;
+              mat.depthWrite = true;
+            }
             return { geometry: geo, material: mat, matKey: child.material?.uuid || 'default' };
           });
 
@@ -357,6 +363,134 @@ function InstancedPartsGroup({ parts, matrices }) {
   );
 }
 
+/**
+ * Glistening ice & frost flecks detaching and tumbling directly down
+ * from the actual pine tree canopy coordinates (1 InstancedMesh draw call).
+ */
+function TreeIceDrops({ pineMatrices }) {
+  const meshRef = useRef();
+  const [flakeGeo, setFlakeGeo] = useState(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const fallbackGeo = useMemo(() => {
+    const g = new THREE.OctahedronGeometry(0.085, 0);
+    g.scale(1.2, 0.45, 1.0);
+    return g;
+  }, []);
+  const iceMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#d8eeff',
+        emissive: '#3a5878',
+        emissiveIntensity: 0.22,
+        roughness: 0.16,
+        metalness: 0.08,
+        transparent: true,
+        opacity: 0.86,
+      }),
+    []
+  );
+
+  useEffect(() => {
+    let active = true;
+    const loader = new GLTFLoader();
+    probeAsset('/models/ice_flake.glb').then((exists) => {
+      if (!exists || !active) return;
+      loader.load(
+        '/models/ice_flake.glb',
+        (gltf) => {
+          if (!active) return;
+          let found = null;
+          gltf.scene.traverse((c) => {
+            if (!found && c.isMesh) found = c.geometry.clone();
+          });
+          if (found) setFlakeGeo(found);
+        },
+        undefined,
+        () => {}
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => () => {
+    fallbackGeo.dispose();
+    iceMat.dispose();
+    if (flakeGeo) flakeGeo.dispose();
+  }, [fallbackGeo, iceMat, flakeGeo]);
+
+  // Spawn 3 ice/frost shards per tree across up to 140 pine trees right under their branches
+  const drops = useMemo(() => {
+    if (!pineMatrices || !pineMatrices.length) return [];
+    const rnd = createRandom(8421);
+    const pos = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const scl = new THREE.Vector3();
+    const list = [];
+    const maxTrees = Math.min(pineMatrices.length, 150);
+    const step = Math.max(1, Math.floor(pineMatrices.length / maxTrees));
+
+    for (let ti = 0; ti < pineMatrices.length; ti += step) {
+      pineMatrices[ti].decompose(pos, quat, scl);
+      const treeH = 7.8 * scl.y;
+      const canopyR = 1.9 * scl.x;
+      for (let k = 0; k < 3; k++) {
+        const ang = rnd() * Math.PI * 2;
+        const rad = canopyR * (0.28 + rnd() * 0.68);
+        const startY = pos.y + treeH * (0.42 + rnd() * 0.44);
+        list.push({
+          bx: pos.x + Math.cos(ang) * rad,
+          bz: pos.z + Math.sin(ang) * rad,
+          topY: startY,
+          groundY: pos.y + 0.05,
+          phase: rnd(),
+          speed: 0.24 + rnd() * 0.22,
+          spinX: (rnd() - 0.5) * 4.2,
+          spinZ: (rnd() - 0.5) * 4.2,
+          scale: 0.65 + rnd() * 0.95,
+          sway: 0.18 + rnd() * 0.34,
+          swayPhase: rnd() * Math.PI * 2,
+        });
+      }
+    }
+    return list;
+  }, [pineMatrices]);
+
+  useFrame(({ clock }) => {
+    const mesh = meshRef.current;
+    if (!mesh || !drops.length) return;
+    const t = clock.elapsedTime;
+    for (let i = 0; i < drops.length; i++) {
+      const d = drops[i];
+      const u = (d.phase + t * d.speed) % 1.0;
+      const span = Math.max(1.5, d.topY - d.groundY);
+      const y = d.topY - u * span;
+      const x = d.bx + Math.sin(t * 1.8 + d.swayPhase) * d.sway + u * 0.65;
+      const z = d.bz + Math.cos(t * 1.4 + d.swayPhase) * d.sway * 0.7;
+      // Soft pop-in right as shard detaches from branch tip
+      const fade = u < 0.08 ? u / 0.08 : (u > 0.92 ? (1.0 - u) / 0.08 : 1.0);
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(t * d.spinX + i, t * 1.2 + i, t * d.spinZ);
+      dummy.scale.setScalar(d.scale * fade);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+
+  if (!drops.length) return null;
+
+  return (
+    <instancedMesh
+      ref={meshRef}
+      args={[flakeGeo || fallbackGeo, iceMat, drops.length]}
+      frustumCulled={false}
+      name="tree-ice-drops"
+    />
+  );
+}
+
 export default function Vegetation({ pineCount = vegetation.pineCount }) {
   const pineFallbackRef = useRef();
   const trunkFallbackRef = useRef();
@@ -375,13 +509,14 @@ export default function Vegetation({ pineCount = vegetation.pineCount }) {
     Promise.all([
       // Guards against ultra-high-poly pine GLBs (> 6k tris) stalling laptops
       loadNormalizedGLBParts(getModelMeta('pine'), loader, { targetSize: 7.5, fitAxis: 'height', maxTris: 6000 }),
-      // Pull all 3 lightweight scanned rock variants (~1k tris each) from rock_a.glb
+      // Pull all 3 lightweight sculpted Blender rock variants (320 tris each) from rock_a.glb
       loadNormalizedGLBParts(getModelMeta('rock_a'), loader, { targetSize: 1.5, fitAxis: 'max', meshIndex: 0, maxTris: 6000 }),
       loadNormalizedGLBParts(getModelMeta('rock_a'), loader, { targetSize: 1.75, fitAxis: 'max', meshIndex: 1, maxTris: 6000 }),
       loadNormalizedGLBParts(getModelMeta('rock_a'), loader, { targetSize: 1.35, fitAxis: 'max', meshIndex: 2, maxTris: 6000 }),
-    ]).then(([pine, rockA, rockB, rockC]) => {
+      loadNormalizedGLBParts(getModelMeta('cairn'), loader, { targetSize: 1.15, fitAxis: 'height', maxTris: 6000 }),
+    ]).then(([pine, rockA, rockB, rockC, cairnGlb]) => {
       if (!active) {
-        [pine, rockA, rockB, rockC].forEach((arr) =>
+        [pine, rockA, rockB, rockC, cairnGlb].forEach((arr) =>
           arr?.forEach((p) => {
             p.geometry.dispose();
             p.material.dispose();
@@ -389,7 +524,7 @@ export default function Vegetation({ pineCount = vegetation.pineCount }) {
         );
         return;
       }
-      setLoaded({ pine, rockA, rockB, rockC });
+      setLoaded({ pine, rockA, rockB, rockC, cairn: cairnGlb });
     });
     return () => {
       active = false;
@@ -597,13 +732,19 @@ export default function Vegetation({ pineCount = vegetation.pineCount }) {
         frustumCulled={false}
       />
 
-      <instancedMesh
-        ref={cairnRef}
-        args={[cairn.geometry, cairn.material, matrices.cairnMatrices.length]}
-        castShadow
-        receiveShadow
-        frustumCulled={false}
-      />
+      {loaded.cairn ? (
+        <InstancedPartsGroup parts={loaded.cairn} matrices={matrices.cairnMatrices} />
+      ) : (
+        <instancedMesh
+          ref={cairnRef}
+          args={[cairn.geometry, cairn.material, matrices.cairnMatrices.length]}
+          castShadow
+          receiveShadow
+          frustumCulled={false}
+        />
+      )}
+
+      <TreeIceDrops pineMatrices={matrices.pineMatrices} />
     </group>
   );
 }

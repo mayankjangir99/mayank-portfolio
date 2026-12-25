@@ -4,7 +4,8 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
-import { environment, vegetation, probeAsset } from '../../data/assets.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { environment, vegetation, getModelMeta, probeAsset } from '../../data/assets.js';
 import { sampleHeight, size, heightScale, onHeightFieldReady } from '../../lib/heightField.js';
 import { createRandom } from '../../lib/random.js';
 import { createTerrainMaterial, disposeTerrainMaterial } from './terrainMaterial.js';
@@ -100,6 +101,39 @@ function buildHorizonRangeGeometry() {
 export default function Terrain({ segments = 256 }) {
   const [maps, setMaps] = useState({});
   const [hfVersion, setHfVersion] = useState(0);
+  const [horizonGlb, setHorizonGlb] = useState(null);
+
+  useEffect(() => {
+    const meta = getModelMeta('horizon_mountains');
+    if (!meta) return;
+    let active = true;
+    probeAsset(meta.file).then((exists) => {
+      if (!exists || !active) return;
+      const loader = new GLTFLoader();
+      loader.load(
+        meta.file,
+        (gltf) => {
+          if (!active) return;
+          gltf.scene.traverse((obj) => {
+            if (obj.isMesh) {
+              obj.receiveShadow = true;
+              if (obj.material) {
+                obj.material.side = THREE.DoubleSide;
+                obj.material.envMapIntensity = 0.65;
+                obj.material.roughness = 0.94;
+              }
+            }
+          });
+          setHorizonGlb(gltf.scene);
+        },
+        undefined,
+        () => {}
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     return onHeightFieldReady(() => {
@@ -219,12 +253,16 @@ export default function Terrain({ segments = 256 }) {
         material={material}
         receiveShadow
       />
-      <mesh
-        name="horizon-mountain-range"
-        geometry={horizonGeo}
-        material={horizonMat}
-        receiveShadow
-      />
+      {horizonGlb ? (
+        <primitive object={horizonGlb} name="horizon-mountain-range" />
+      ) : (
+        <mesh
+          name="horizon-mountain-range"
+          geometry={horizonGeo}
+          material={horizonMat}
+          receiveShadow
+        />
+      )}
     </group>
   );
 }

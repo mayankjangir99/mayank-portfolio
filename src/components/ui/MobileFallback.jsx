@@ -203,7 +203,7 @@ export default function MobileFallback({ onOpenProject }) {
       </section>
 
       <section id="contact" className="fallback-section" aria-labelledby="fb-contact">
-        <p className="chapter-kicker">11 / Summit</p>
+        <p className="chapter-kicker">11 / Peak</p>
         <h2 id="fb-contact" className="chapter-title">Reach the Top</h2>
         <p className="chapter-body">Thanks for climbing with me. Reach out to collaborate or discuss internships.</p>
         <p className="chapter-body" style={{ marginTop: '0.5rem', color: 'var(--accent-glow)' }}>

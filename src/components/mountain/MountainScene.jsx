@@ -9,6 +9,7 @@ import { summits, terrain, vegetation } from '../../data/assets.js';
 import Terrain from './Terrain.jsx';
 import Vegetation from './Vegetation.jsx';
 import Props from './Props.jsx';
+import TrailDetails from './TrailDetails.jsx';
 import Atmosphere from './Atmosphere.jsx';
 import Weather from './Weather.jsx';
 import CameraRig from './CameraRig.jsx';
@@ -71,6 +72,7 @@ export default function MountainScene({
           <Terrain segments={segments} />
           <Vegetation pineCount={pineCount} />
           <Props />
+          <TrailDetails reducedMotion={reducedMotion} />
           {summits.map((summit) => (
             <SummitMarker
               key={summit.id}

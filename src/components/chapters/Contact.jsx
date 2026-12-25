@@ -168,7 +168,7 @@ export default function Contact({ onBackToBase, onToggleLookAround, lookAround =
           </div>
         </div>
 
-        <figure className="postcard" aria-label="Summit postcard">
+        <figure className="postcard" aria-label="Contact postcard">
           <div className="postcard-frame">
             {!imgErr ? (
               <img

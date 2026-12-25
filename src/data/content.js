@@ -252,7 +252,7 @@ export const chapterContent = {
     body: 'What drives my day-to-day building and learning.',
   },
   summit: {
-    kicker: '11 / Summit',
+    kicker: '11 / Peak',
     title: 'Contact',
     body: 'Thanks for climbing through my portfolio. Reach out to collaborate or discuss internships.',
   },

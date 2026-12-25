@@ -37,7 +37,7 @@ export default function SummitStory({
               onClick={(e) => onOpenProject?.(project, e.currentTarget)}
             >
               <span className="chapter-kicker" style={{ marginBottom: '0.35rem' }}>
-                Summit {String(idx + 1).padStart(2, '0')}{project.date ? ` · ${project.date}` : ''}
+                Checkpoint {String(idx + 1).padStart(2, '0')}{project.date ? ` · ${project.date}` : ''}
               </span>
               <span className="project-card-title">{project.title}</span>
               <span className="project-card-desc">{project.description}</span>
@@ -91,7 +91,7 @@ export default function SummitStory({
       body={info.body}
     >
       <p className="summit-badge" style={{ marginTop: '1.1rem', marginBottom: 0 }}>
-        ● Trail summit marker reached on scroll
+        ● Trail checkpoint reached on scroll
       </p>
     </Chapter>
   );

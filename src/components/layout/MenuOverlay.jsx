@@ -82,7 +82,7 @@ export default function MenuOverlay({
       aria-hidden={!open}
     >
       <div className="menu-top">
-        <span className="header-brand-mark">SUMMIT</span>
+        <span className="header-brand-mark">MAYANK JANGIR</span>
         <button type="button" className="menu-close" onClick={onClose}>
           Close
         </button>

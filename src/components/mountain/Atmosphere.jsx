@@ -64,6 +64,8 @@ export default function Atmosphere() {
   const hemiRef = useRef();
   const fogRef = useRef();
   const starsMatRef = useRef();
+  const moonMatRef = useRef();
+  const auroraMatRef = useRef();
   const [hasHdri, setHasHdri] = useState(false);
 
   useEffect(() => {
@@ -90,6 +92,7 @@ export default function Atmosphere() {
         uHorizonColor: { value: SKY_HORIZON_GOLD.clone() },
         uSunColor: { value: SUN_GOLD.clone() },
         uSunDir: { value: sunDir.clone() },
+        uTime: { value: 0 },
       },
       vertexShader: `
         varying vec3 vDir;
@@ -103,20 +106,69 @@ export default function Atmosphere() {
         uniform vec3 uHorizonColor;
         uniform vec3 uSunColor;
         uniform vec3 uSunDir;
+        uniform float uTime;
         varying vec3 vDir;
 
+        float skyHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float skyNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(skyHash(i), skyHash(i + vec2(1.0, 0.0)), f.x),
+            mix(skyHash(i + vec2(0.0, 1.0)), skyHash(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+        float skyFbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 4; i++) {
+            v += skyNoise(p) * a;
+            p *= 2.12;
+            a *= 0.5;
+          }
+          return v;
+        }
+
         void main() {
-          float elev = clamp(vDir.y, -0.25, 1.0);
+          vec3 dir = normalize(vDir);
+          vec3 sDir = normalize(uSunDir);
+          float elev = clamp(dir.y, -0.25, 1.0);
           float h = clamp(elev * 1.18 + 0.06, 0.0, 1.0);
-          vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.68));
 
-          // Warm Mie atmospheric scatter halo around the sun
-          float sunDot = max(0.0, dot(normalize(vDir), normalize(uSunDir)));
-          float halo = pow(sunDot, 12.0) * 0.42;
-          float disc = smoothstep(0.9986, 0.9996, sunDot) * 2.2;
-          float horizonBand = exp(-abs(elev) * 9.5) * 0.34;
+          // Rayleigh gradient from deep zenith to warm horizon haze
+          vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.64));
 
-          sky += uSunColor * (halo + disc + horizonBand * pow(sunDot, 2.0));
+          // Multi-layer Mie atmospheric scattering & realistic solar corona
+          float sunDot = max(0.0, dot(dir, sDir));
+          float wideHaze = pow(sunDot, 3.0) * 0.28;
+          float mieHalo = pow(sunDot, 16.0) * 0.48;
+          float corona = pow(sunDot, 96.0) * 0.85;
+          float solarDisk = smoothstep(0.99905, 0.99955, sunDot) * 2.6;
+          float limbWarmth = smoothstep(0.9985, 0.99935, sunDot) * (1.0 - smoothstep(0.99935, 0.99965, sunDot));
+          float horizonGlow = exp(-abs(elev) * 10.5) * (0.24 + 0.36 * pow(sunDot, 2.0));
+
+          // Subtle crepuscular starburst shimmer around the low sun
+          float ang = atan(dir.y - sDir.y, dir.x - sDir.x);
+          float rays = (0.5 + 0.5 * sin(ang * 14.0 + uTime * 0.08)) * 0.5 +
+                       (0.5 + 0.5 * cos(ang * 23.0 - uTime * 0.05)) * 0.5;
+          float rayGlow = pow(sunDot, 24.0) * rays * 0.22;
+
+          // Warm sunlit high-altitude cirrus cloud bands
+          if (elev > 0.01) {
+            vec2 cloudUv = dir.xz / (elev + 0.16) * 0.52 + vec2(uTime * 0.008, uTime * 0.003);
+            float c1 = skyFbm(cloudUv * vec2(1.0, 1.9));
+            float c2 = skyFbm(cloudUv * 2.3 + vec2(4.2, 1.7));
+            float wisps = smoothstep(0.47, 0.78, c1 * 0.7 + c2 * 0.3) * smoothstep(0.01, 0.18, elev) * (1.0 - smoothstep(0.55, 0.95, elev));
+            vec3 cloudCol = mix(uHorizonColor * 0.95, uSunColor * 1.38, pow(sunDot, 2.2) * 0.85 + 0.15);
+            sky = mix(sky, cloudCol, wisps * 0.42);
+          }
+
+          vec3 warmAmber = mix(uSunColor, vec3(1.0, 0.62, 0.28), 0.38);
+          sky += uSunColor * (mieHalo + corona + solarDisk + rayGlow) + warmAmber * (wideHaze + horizonGlow + limbWarmth * 0.9);
           gl_FragColor = vec4(sky, 1.0);
         }
       `,
@@ -216,14 +268,87 @@ export default function Atmosphere() {
 
   const starTex = useMemo(() => createStarSpriteTexture(), []);
 
+  // Luminous crescent moon shader sitting high in the upper twilight sky
+  const moonMaterial = useMemo(() => {
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uOpacity: { value: 0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uOpacity;
+        varying vec2 vUv;
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float dOuter = length(p);
+          float dInner = length(p - vec2(0.32, 0.14));
+          float crescent = smoothstep(0.66, 0.60, dOuter) * smoothstep(0.46, 0.56, dInner);
+          float halo = exp(-dOuter * 3.0) * 0.28;
+          vec3 col = mix(vec3(0.76, 0.84, 1.0), vec3(1.0, 0.96, 0.86), crescent);
+          float alpha = clamp(crescent * 0.95 + halo, 0.0, 1.0) * uOpacity;
+          if (alpha < 0.01) discard;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+  }, []);
+
+  // Subtle shimmering aurora ribbon appearing near the snowy night peak
+  const auroraMaterial = useMemo(() => {
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vec3 p = position;
+          p.z += sin(vUv.x * 9.0 + uTime * 0.22) * 18.0;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        void main() {
+          float wave = 0.5 + 0.5 * sin(vUv.x * 16.0 - uTime * 0.28 + sin(vUv.x * 7.0 + uTime * 0.14) * 2.0);
+          float fine = 0.5 + 0.5 * sin(vUv.x * 42.0 + uTime * 0.5);
+          float vert = smoothstep(0.0, 0.28, vUv.y) * (1.0 - smoothstep(0.32, 1.0, vUv.y));
+          float ends = smoothstep(0.0, 0.14, vUv.x) * (1.0 - smoothstep(0.86, 1.0, vUv.x));
+          float mask = vert * ends * (0.45 + 0.55 * wave) * (0.65 + 0.35 * fine);
+          vec3 col = mix(vec3(0.18, 0.88, 0.62), vec3(0.45, 0.38, 0.96), vUv.y * 1.15);
+          gl_FragColor = vec4(col, mask * uOpacity * 0.34);
+        }
+      `,
+    });
+  }, []);
+
   useEffect(() => {
     return () => {
       skyMaterial.dispose();
       cloudMaterial.dispose();
+      moonMaterial.dispose();
+      auroraMaterial.dispose();
       starsGeo.dispose();
       starTex.dispose();
     };
-  }, [skyMaterial, cloudMaterial, starsGeo, starTex]);
+  }, [skyMaterial, cloudMaterial, moonMaterial, auroraMaterial, starsGeo, starTex]);
 
   useFrame(({ clock }) => {
     const t = progressRef.current;
@@ -260,6 +385,7 @@ export default function Atmosphere() {
     skyMaterial.uniforms.uTopColor.value.copy(tmpTop);
     skyMaterial.uniforms.uHorizonColor.value.copy(tmpHorizon);
     skyMaterial.uniforms.uSunColor.value.copy(tmpSun);
+    skyMaterial.uniforms.uTime.value = clock.elapsedTime;
 
     // Subtle sun drop toward horizon near summit dusk
     sunDir.set(0.76, THREE.MathUtils.lerp(0.24, 0.11, t), -0.45).normalize();
@@ -271,6 +397,15 @@ export default function Atmosphere() {
 
     if (starsMatRef.current) {
       starsMatRef.current.opacity = THREE.MathUtils.smoothstep(t, 0.62, 0.94) * 0.9;
+    }
+    if (moonMatRef.current) {
+      // Gently visible from Base Camp twilight onward, brightening as you climb
+      moonMatRef.current.uniforms.uOpacity.value = 0.48 + THREE.MathUtils.smoothstep(t, 0.25, 0.75) * 0.50;
+    }
+    if (auroraMatRef.current) {
+      auroraMatRef.current.uniforms.uTime.value = clock.elapsedTime;
+      // Subtle shimmering ribbon visible above the peak from mid-climb onward (faint preview at base)
+      auroraMatRef.current.uniforms.uOpacity.value = 0.28 + THREE.MathUtils.smoothstep(t, 0.35, 0.85) * 0.72;
     }
 
     if (sunRef.current) {
@@ -312,6 +447,30 @@ export default function Atmosphere() {
           depthWrite={false}
         />
       </points>
+
+      {/* Luminous crescent moon framed in the forward sky ahead of the climb */}
+      <mesh
+        material={moonMaterial}
+        position={[-52, 108, 215]}
+        rotation={[0.20, Math.PI, -0.22]}
+        scale={[38, 38, 1]}
+        ref={(m) => { moonMatRef.current = m?.material || null; }}
+        name="crescent-moon"
+      >
+        <planeGeometry args={[1, 1]} />
+      </mesh>
+
+      {/* Shimmering alpine aurora arc draped across the forward snowy peak */}
+      <mesh
+        material={auroraMaterial}
+        position={[18, 122, 225]}
+        rotation={[0.18, Math.PI + 0.28, 0]}
+        scale={[380, 96, 1]}
+        ref={(m) => { auroraMatRef.current = m?.material || null; }}
+        name="alpine-aurora"
+      >
+        <planeGeometry args={[1, 1, 36, 4]} />
+      </mesh>
 
       {/* Layered cloud deck sitting beneath the summit ridge */}
       <group name="cloud-deck">
