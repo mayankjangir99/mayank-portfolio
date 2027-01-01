@@ -488,9 +488,9 @@ export default function Atmosphere() {
       </group>
 
       {hasHdri ? (
-        <Environment files={environment.hdri} environmentIntensity={0.95} background={false} />
+        <Environment files={environment.hdri} environmentIntensity={1.22} background={false} />
       ) : (
-        <Environment resolution={128} frames={1} environmentIntensity={0.85} background={false}>
+        <Environment resolution={128} frames={1} environmentIntensity={1.05} background={false}>
           <Lightformer
             form="ring"
             intensity={2.0}
@@ -517,20 +517,21 @@ export default function Atmosphere() {
         </Environment>
       )}
 
-      <hemisphereLight ref={hemiRef} args={['#ffd38e', '#323a4f', 1.05]} />
+      <hemisphereLight ref={hemiRef} args={['#ffd38e', '#4c3e32', 1.18]} />
       <directionalLight
         ref={sunRef}
         color="#ffd38e"
-        intensity={3.45}
+        intensity={3.65}
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-bias={-0.0005}
+        shadow-normalBias={0.04}
         shadow-camera-near={10}
-        shadow-camera-far={260}
-        shadow-camera-left={-70}
-        shadow-camera-right={70}
-        shadow-camera-top={70}
-        shadow-camera-bottom={-70}
+        shadow-camera-far={220}
+        shadow-camera-left={-50}
+        shadow-camera-right={50}
+        shadow-camera-top={50}
+        shadow-camera-bottom={-50}
       />
     </group>
   );

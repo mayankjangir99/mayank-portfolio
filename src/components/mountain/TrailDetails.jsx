@@ -533,7 +533,7 @@ export default function TrailDetails({ reducedMotion = false }) {
     <group name="trail-micro-details">
       <instancedMesh ref={pebblesRef} args={[mats.pebbleGeo, mats.pebbleMat, data.pebbles.length]} receiveShadow frustumCulled={false} />
       <instancedMesh ref={stepsRef} args={[activeStepGeo, activeStepMat, data.steps.length]} receiveShadow frustumCulled={false} />
-      <instancedMesh ref={stumpsRef} args={[activeStumpGeo, activeStumpMat, data.stumps.length]} castShadow receiveShadow frustumCulled={false} />
+      <instancedMesh ref={stumpsRef} args={[activeStumpGeo, activeStumpMat, data.stumps.length]} receiveShadow frustumCulled={false} />
       <instancedMesh ref={driftsRef} args={[mats.driftGeo, mats.driftMat, data.drifts.length]} receiveShadow frustumCulled={false} />
       <instancedMesh ref={twigsRef} args={[activeLogGeo, activeLogMat, data.twigs.length]} receiveShadow frustumCulled={false} />
       <instancedMesh ref={bloomsRef} args={[mats.bloomGeo, mats.bloomMat, data.blooms.length]} frustumCulled={false} />
@@ -556,14 +556,17 @@ export default function TrailDetails({ reducedMotion = false }) {
               </mesh>
             </>
           )}
-          <pointLight
-            ref={(el) => { lanternLightRefs.current[idx] = el; }}
-            position={[0.26, 1.12, 0]}
-            color="#ffbd6b"
-            intensity={4.6}
-            distance={12.5}
-            decay={2}
-          />
+          {/* Only illuminate the two hero trail lanterns to keep per-pixel shader lighting fast */}
+          {idx % 2 === 0 && (
+            <pointLight
+              ref={(el) => { lanternLightRefs.current[idx] = el; }}
+              position={[0.26, 1.12, 0]}
+              color="#ffbd6b"
+              intensity={4.6}
+              distance={12.5}
+              decay={2}
+            />
+          )}
         </group>
       ))}
 

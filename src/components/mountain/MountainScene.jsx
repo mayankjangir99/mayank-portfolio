@@ -57,14 +57,14 @@ export default function MountainScene({
     <div ref={hostRef} className="scene-layer" aria-hidden="true">
       <Canvas
         shadows
-        dpr={[1, 1.25]}
+        dpr={[1, 1.0]}
         frameloop={active ? 'always' : 'demand'}
         camera={{ fov: 46, near: 0.25, far: 480, position: [-82, 16, -82] }}
         gl={{
           antialias: true,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.05,
+          toneMappingExposure: 1.1,
         }}
       >
         <Suspense fallback={null}>

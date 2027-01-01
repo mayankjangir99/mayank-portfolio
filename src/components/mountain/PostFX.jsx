@@ -12,10 +12,10 @@ export default function PostFX({ enabled = true }) {
     <EffectComposer multisampling={0}>
       <Bloom
         mipmapBlur
-        luminanceThreshold={1.0}
-        intensity={0.18}
+        luminanceThreshold={0.92}
+        intensity={0.24}
       />
-      <Vignette offset={0.32} darkness={0.32} />
+      <Vignette offset={0.30} darkness={0.36} />
     </EffectComposer>
   );
 }
